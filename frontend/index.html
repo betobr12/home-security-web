@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VideoPlayTool Linux — Open VMS</title>
+  <link rel="stylesheet" href="/static/css/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-dot"></span>
+      <strong>VideoPlayTool</strong> <span class="badge">Linux Open-Source</span>
+    </div>
+
+    <nav class="tabs" id="mainTabs">
+      <button class="tab active" data-tab="live" data-i18n="tab_live">Live View</button>
+      <button class="tab" data-tab="playback" data-i18n="tab_playback">Playback</button>
+      <button class="tab" data-tab="config" data-i18n="tab_config">Configuration</button>
+      <button class="tab" data-tab="alarms" data-i18n="tab_alarms">Alarms &amp; Debug</button>
+    </nav>
+
+    <div class="topbar-right">
+      <span id="healthBadge" class="status-pill">Checking...</span>
+      <select id="langSelect" class="select-sm" title="Language">
+        <option value="en">English</option>
+        <option value="pt">Português (BR)</option>
+      </select>
+    </div>
+  </header>
+
+  <div class="layout">
+    <!-- Left Sidebar: Cameras & DVRs -->
+    <aside class="sidebar">
+      <div class="sidebar-header">
+        <h2 data-i18n="devices_title">Devices</h2>
+        <div class="btn-row">
+          <button id="btnScanLan" class="btn btn-secondary btn-sm" data-i18n="btn_scan">Scan LAN</button>
+          <button id="btnAddDevice" class="btn btn-primary btn-sm" data-i18n="btn_add">+ Add</button>
+        </div>
+      </div>
+
+      <div id="deviceList" class="device-list">
+        <div class="empty-hint" data-i18n="no_devices">No cameras added yet. Click "+ Add" or "Scan LAN".</div>
+      </div>
+
+      <div class="sidebar-footer">
+        <div class="mini-label" data-i18n="selected_device">Active Device</div>
+        <div id="activeDeviceLabel" class="active-device-name">—</div>
+      </div>
+    </aside>
+
+    <!-- Main Workspace -->
+    <main class="workspace">
+      <!-- LIVE VIEW TAB -->
+      <section id="tab-live" class="tab-panel active">
+        <div class="toolbar">
+          <div class="toolbar-group">
+            <label data-i18n="grid_label">Grid:</label>
+            <button class="btn btn-sm grid-btn active" data-grid="1">1×1</button>
+            <button class="btn btn-sm grid-btn" data-grid="4">2×2</button>
+            <button class="btn btn-sm grid-btn" data-grid="9">3×3</button>
+            <button class="btn btn-sm grid-btn" data-grid="16">4×4</button>
+          </div>
+          <div class="toolbar-group">
+            <label data-i18n="stream_label">Stream:</label>
+            <select id="liveStreamSelect" class="select-sm">
+              <option value="Main">Main (HD)</option>
+              <option value="Extra1">Sub (SD)</option>
+            </select>
+            <label data-i18n="player_mode">Mode:</label>
+            <select id="liveModeSelect" class="select-sm">
+              <option value="fmp4">MSE fMP4</option>
+              <option value="mjpeg">MJPEG</option>
+            </select>
+          </div>
+          <div class="toolbar-group">
+            <button id="btnPlayAll" class="btn btn-primary btn-sm" data-i18n="btn_play_all">Play All</button>
+            <button id="btnStopAll" class="btn btn-danger btn-sm" data-i18n="btn_stop_all">Stop All</button>
+          </div>
+        </div>
+
+        <div class="live-body">
+          <div id="videoGrid" class="video-grid grid-1"></div>
+
+          <!-- Right PTZ & Talk Dock -->
+          <div class="ptz-dock">
+            <h3 data-i18n="ptz_title">PTZ &amp; Audio</h3>
+            <div class="mini-label" id="selectedTileInfo">Tile #1 (No stream)</div>
+
+            <div class="ptz-pad">
+              <button class="ptz-btn" data-ptz="left_up">↖</button>
+              <button class="ptz-btn" data-ptz="up">↑</button>
+              <button class="ptz-btn" data-ptz="right_up">↗</button>
+              <button class="ptz-btn" data-ptz="left">←</button>
+              <button class="ptz-btn" data-ptz="reset">●</button>
+              <button class="ptz-btn" data-ptz="right">→</button>
+              <button class="ptz-btn" data-ptz="left_down">↙</button>
+              <button class="ptz-btn" data-ptz="down">↓</button>
+              <button class="ptz-btn" data-ptz="right_down">↘</button>
+            </div>
+
+            <div class="ptz-row">
+              <button class="btn btn-sm btn-secondary ptz-btn" data-ptz="zoom_in">Zoom +</button>
+              <button class="btn btn-sm btn-secondary ptz-btn" data-ptz="zoom_out">Zoom -</button>
+            </div>
+            <div class="ptz-row">
+              <button class="btn btn-sm btn-secondary ptz-btn" data-ptz="focus_near">Focus +</button>
+              <button class="btn btn-sm btn-secondary ptz-btn" data-ptz="focus_far">Focus -</button>
+            </div>
+
+            <div class="field-inline">
+              <label>Speed</label>
+              <input id="ptzSpeed" type="range" min="1" max="8" value="4" />
+            </div>
+
+            <div class="field-inline" style="justify-content:space-between;">
+              <label style="display:flex;align-items:center;gap:4px;cursor:pointer;">
+                <input id="ptzInvertX" type="checkbox" checked /> Invert L/R
+              </label>
+              <label style="display:flex;align-items:center;gap:4px;cursor:pointer;">
+                <input id="ptzInvertY" type="checkbox" /> Invert U/D
+              </label>
+            </div>
+
+            <div class="preset-box">
+              <input id="ptzPresetNum" type="number" min="1" max="255" value="1" class="input-sm" />
+              <button id="btnPresetGoto" class="btn btn-sm btn-secondary">Go</button>
+              <button id="btnPresetSet" class="btn btn-sm btn-secondary">Set</button>
+            </div>
+
+            <hr class="sep" />
+
+            <div class="talk-box">
+              <button id="btnListenToggle" class="btn btn-secondary btn-full" style="margin-bottom:6px;">
+                🔊 Listen (Camera Audio)
+              </button>
+              <button id="btnTalkToggle" class="btn btn-secondary btn-full" data-i18n="btn_talk_start">
+                🎤 Start Two-Way Talk
+              </button>
+              <div id="talkStatus" class="mini-label">Audio idle</div>
+            </div>
+
+            <hr class="sep" />
+
+            <div class="tile-actions">
+              <button id="btnTileSnapshot" class="btn btn-sm btn-secondary btn-full" data-i18n="btn_snapshot">📷 Snapshot</button>
+              <button id="btnTileRecord" class="btn btn-sm btn-secondary btn-full" data-i18n="btn_record">⏺ Start Record</button>
+              <div class="field-inline">
+                <label>Zoom</label>
+                <input id="digitalZoomSlider" type="range" min="1" max="4" step="0.2" value="1" />
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- PLAYBACK TAB -->
+      <section id="tab-playback" class="tab-panel">
+        <div class="toolbar">
+          <div class="toolbar-group">
+            <label>Camera:</label>
+            <select id="pbDeviceSelect" class="select-sm"></select>
+            <label data-i18n="date_label">Date:</label>
+            <input id="pbDate" type="date" class="input-sm" />
+            <select id="pbMode" class="select-sm">
+              <option value="fmp4">MSE fMP4</option>
+              <option value="mjpeg">MJPEG</option>
+            </select>
+            <button id="btnPbSearch" class="btn btn-primary btn-sm" data-i18n="btn_search">Search Recordings</button>
+          </div>
+          <div class="toolbar-group">
+            <button id="btnPbPause" class="btn btn-secondary btn-sm">⏸ Pause</button>
+            <button id="btnPbResume" class="btn btn-secondary btn-sm">▶ Resume</button>
+            <button id="btnPbStop" class="btn btn-danger btn-sm">⏹ Stop</button>
+          </div>
+        </div>
+
+        <div class="playback-layout">
+          <div class="playback-main">
+            <div id="pbPlayerWrap" class="pb-player"></div>
+            <div class="timeline-card">
+              <div class="timeline-header">
+                <span data-i18n="timeline_24h">24h Timeline</span>
+                <span class="legend">
+                  <i class="dot normal"></i> Normal
+                  <i class="dot motion"></i> Motion/Alarm
+                </span>
+              </div>
+              <canvas id="pbTimeline" height="58"></canvas>
+            </div>
+          </div>
+
+          <div class="playback-files">
+            <h3 data-i18n="recordings_list">Recorded Segments</h3>
+            <div id="pbFileList" class="file-list">
+              <div class="empty-hint">Select a connected device and date, then click Search.</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- CONFIGURATION TAB -->
+      <section id="tab-config" class="tab-panel">
+        <div class="toolbar">
+          <div class="toolbar-group">
+            <label>Camera:</label>
+            <select id="cfgDeviceSelect" class="select-sm"></select>
+            <button id="btnCfgRefresh" class="btn btn-primary btn-sm" data-i18n="btn_load_sys">Load Camera Settings</button>
+            <button id="btnCfgSaveAll" class="btn btn-primary btn-sm">💾 Save All Settings</button>
+          </div>
+          <div class="toolbar-group">
+            <button id="btnCfgReboot" class="btn btn-danger btn-sm" data-i18n="btn_reboot">Reboot Device</button>
+          </div>
+        </div>
+
+        <div class="config-grid">
+          <!-- Visual Camera Image & Orientation Settings -->
+          <div class="card">
+            <div class="card-head">
+              <h3>📷 Image &amp; Orientation (Camera.Param)</h3>
+              <button id="btnSaveImage" class="btn btn-primary btn-sm">Save</button>
+            </div>
+            <div class="form-grid">
+              <label class="check-row"><input id="cfgPicFlip" type="checkbox" /> Vertical Flip (Ceiling Mount)</label>
+              <label class="check-row"><input id="cfgPicMirror" type="checkbox" /> Horizontal Mirror</label>
+              <label class="check-row"><input id="cfgBlcMode" type="checkbox" /> Backlight Compensation (BLC)</label>
+              <label class="check-row"><input id="cfgRejectFlicker" type="checkbox" /> Anti-Flicker</label>
+              <label>Day / Night Mode
+                <select id="cfgDayNight">
+                  <option value="0x00000000">Auto</option>
+                  <option value="0x00000001">Color</option>
+                  <option value="0x00000002">Black &amp; White</option>
+                  <option value="0x00000003">Smart / IR Cut</option>
+                </select>
+              </label>
+              <label>Exposure Level (0–100)
+                <input id="cfgElecLevel" type="number" min="0" max="100" value="50" />
+              </label>
+            </div>
+          </div>
+
+          <!-- Visual Video & Audio Encoding Settings -->
+          <div class="card">
+            <div class="card-head">
+              <h3>🎬 Video &amp; Audio Encoding (Simplify.Encode)</h3>
+              <button id="btnSaveEncode" class="btn btn-primary btn-sm">Save</button>
+            </div>
+            <div class="form-grid">
+              <label>Main Codec
+                <select id="cfgMainCodec">
+                  <option value="H.264">H.264</option>
+                  <option value="H.265">H.265</option>
+                </select>
+              </label>
+              <label>Main Resolution
+                <input id="cfgMainRes" type="text" placeholder="1080P / 6M" />
+              </label>
+              <label>Main FPS
+                <input id="cfgMainFps" type="number" min="1" max="60" value="15" />
+              </label>
+              <label>Main Bitrate (kbps)
+                <input id="cfgMainBitrate" type="number" min="128" max="16384" value="1536" />
+              </label>
+              <label>Sub Codec
+                <select id="cfgSubCodec">
+                  <option value="H.264">H.264</option>
+                  <option value="H.265">H.265</option>
+                </select>
+              </label>
+              <label>Sub FPS
+                <input id="cfgSubFps" type="number" min="1" max="30" value="12" />
+              </label>
+              <label class="check-row"><input id="cfgMainAudio" type="checkbox" /> Main Stream Audio</label>
+              <label class="check-row"><input id="cfgSubAudio" type="checkbox" /> Sub Stream Audio</label>
+            </div>
+          </div>
+
+          <!-- Visual Motion Detection Settings -->
+          <div class="card">
+            <div class="card-head">
+              <h3>🚨 Motion Detection (Detect.MotionDetect)</h3>
+              <button id="btnSaveMotion" class="btn btn-primary btn-sm">Save</button>
+            </div>
+            <div class="form-grid">
+              <label class="check-row"><input id="cfgMotionEnable" type="checkbox" /> Enable Motion Detection</label>
+              <label>Sensitivity Level (1–6)
+                <input id="cfgMotionLevel" type="number" min="1" max="6" value="3" />
+              </label>
+              <label class="check-row"><input id="cfgMotionRecord" type="checkbox" /> Trigger Recording</label>
+              <label class="check-row"><input id="cfgMotionSnap" type="checkbox" /> Trigger Snapshot</label>
+              <label class="check-row"><input id="cfgMotionBeep" type="checkbox" /> Camera Beep / Siren</label>
+              <label class="check-row"><input id="cfgMotionMessage" type="checkbox" /> Push Alarm Notification</label>
+            </div>
+          </div>
+
+          <!-- Visual General & Device Settings -->
+          <div class="card">
+            <div class="card-head">
+              <h3>⚙ General Device Settings (General.General)</h3>
+              <button id="btnSaveGeneral" class="btn btn-primary btn-sm">Save</button>
+            </div>
+            <div class="form-grid">
+              <label>Camera Machine Name
+                <input id="cfgMachineName" type="text" placeholder="Camera-01" />
+              </label>
+              <label>Disk Full Policy
+                <select id="cfgOverWrite">
+                  <option value="OverWrite">Overwrite Oldest</option>
+                  <option value="StopRecord">Stop Recording</option>
+                </select>
+              </label>
+              <label>Auto Logout (minutes, 0 = off)
+                <input id="cfgAutoLogout" type="number" min="0" max="1440" value="0" />
+              </label>
+              <label>Video Output Standard
+                <select id="cfgVideoOut">
+                  <option value="Auto">Auto</option>
+                  <option value="PAL">PAL</option>
+                  <option value="NTSC">NTSC</option>
+                </select>
+              </label>
+            </div>
+          </div>
+
+          <div class="card">
+            <h3>System &amp; Storage Overview</h3>
+            <pre id="cfgSystemOut" class="code-box">Click "Load Camera Settings" to query SystemInfo, StorageInfo &amp; Time.</pre>
+          </div>
+
+          <div class="card">
+            <h3>Users &amp; Groups</h3>
+            <pre id="cfgUsersOut" class="code-box">—</pre>
+          </div>
+
+          <div class="card card-wide">
+            <h3>Open JSON Configuration Inspector / Editor</h3>
+            <p class="hint">Read or modify any Xiongmai DVRIP JSON section directly (e.g., <code>General.General</code>, <code>NetWork.NetCommon</code>, <code>Simplify.Encode</code>, <code>Detect.MotionDetect</code>).</p>
+            <div class="toolbar-group" style="margin-bottom: 10px;">
+              <select id="cfgSectionSelect" class="select-sm"></select>
+              <input id="cfgSectionCustom" type="text" class="input-sm" placeholder="Or type custom section name..." />
+              <button id="btnCfgGetSection" class="btn btn-secondary btn-sm">GET Section</button>
+              <button id="btnCfgSetSection" class="btn btn-primary btn-sm">PUT Save Changes</button>
+            </div>
+            <textarea id="cfgJsonEditor" class="json-editor" spellcheck="false">{}</textarea>
+            <div id="cfgStatusMsg" class="mini-label" style="margin-top:6px;"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ALARMS & DEBUG TAB -->
+      <section id="tab-alarms" class="tab-panel">
+        <div class="toolbar">
+          <div class="toolbar-group">
+            <button id="btnAlarmSubscribe" class="btn btn-primary btn-sm">Subscribe Active Device Alarms</button>
+            <button id="btnAlarmUnsubscribe" class="btn btn-secondary btn-sm">Stop Alarm Feed</button>
+            <button id="btnBridgeTest" class="btn btn-secondary btn-sm">Test /Cmd-WebLocalCtrl Bridge</button>
+            <button id="btnDebugClear" class="btn btn-secondary btn-sm">Clear Log</button>
+          </div>
+        </div>
+
+        <div class="config-grid">
+          <div class="card">
+            <h3>Real-Time Device Alarms</h3>
+            <div id="alarmFeed" class="log-feed"></div>
+          </div>
+          <div class="card">
+            <h3>Live DVRIP &amp; Bridge Protocol Inspector</h3>
+            <div id="debugFeed" class="log-feed"></div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Add / Edit Device Modal -->
+  <div id="deviceModal" class="modal hidden">
+    <div class="modal-card">
+      <h3 id="deviceModalTitle">Add Camera / DVR</h3>
+      <form id="deviceForm">
+        <input type="hidden" id="devId" />
+        <label>Name <input id="devName" required placeholder="Front Gate DVR" /></label>
+        <label>IP / Host <input id="devHost" required placeholder="192.168.1.10" /></label>
+        <div class="two-col">
+          <label>DVRIP TCP Port <input id="devPort" type="number" value="34567" required /></label>
+          <label>HTTP Port <input id="devHttpPort" type="number" value="80" /></label>
+        </div>
+        <div class="two-col">
+          <label>Username <input id="devUser" value="admin" required /></label>
+          <label>Password <input id="devPass" type="password" placeholder="(optional)" /></label>
+        </div>
+        <div class="modal-actions">
+          <button type="button" id="btnCancelDevice" class="btn btn-secondary">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- LAN Discovery Modal -->
+  <div id="scanModal" class="modal hidden">
+    <div class="modal-card modal-wide">
+      <h3>LAN Camera Discovery (UDP 34569)</h3>
+      <div id="scanResults" class="file-list">Scanning local network...</div>
+      <div class="modal-actions">
+        <button type="button" id="btnCloseScan" class="btn btn-secondary">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script type="module" src="/static/js/app.js"></script>
+</body>
+</html>

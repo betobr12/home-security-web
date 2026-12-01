@@ -1,0 +1,11 @@
+# Extracted closed-source reference files (generated from VideoPlayToolSetup.exe)
+extracted/
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+*.log
+.env
+recordings/
+snapshots/
