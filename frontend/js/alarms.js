@@ -2,7 +2,7 @@
  * Real-time Alarm Feed & Live DVRIP / /Cmd-WebLocalCtrl Protocol Inspector.
  */
 
-import { api, wsOrigin } from "./api.js";
+import { api, authWsUrl, wsOrigin } from "./api.js";
 
 export class AlarmsDebugController {
   constructor(app) {
@@ -24,7 +24,7 @@ export class AlarmsDebugController {
 
   connectDebugStream() {
     if (this.debugWs) return;
-    const ws = new WebSocket(`${wsOrigin()}/ws/debug`);
+    const ws = new WebSocket(authWsUrl(`${wsOrigin()}/ws/debug`));
     this.debugWs = ws;
     ws.onmessage = (evt) => {
       try {
@@ -50,7 +50,7 @@ export class AlarmsDebugController {
       return;
     }
     this.unsubscribeAlarms();
-    const ws = new WebSocket(`${wsOrigin()}/ws/alarms/${dev.id}`);
+    const ws = new WebSocket(authWsUrl(`${wsOrigin()}/ws/alarms/${dev.id}`));
     this.alarmWs = ws;
     ws.onmessage = (evt) => {
       try {

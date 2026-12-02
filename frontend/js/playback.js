@@ -2,7 +2,7 @@
  * Playback controller: search DVR recordings, 24h color-coded timeline canvas, stream playback & MP4 clip download.
  */
 
-import { api, wsOrigin } from "./api.js";
+import { api, authWsUrl, wsOrigin } from "./api.js";
 import { StreamPlayer } from "./player.js";
 
 export class PlaybackController {
@@ -118,7 +118,7 @@ export class PlaybackController {
       filename,
       mode,
     });
-    const url = `${wsOrigin()}/ws/playback/${deviceId}?${q.toString()}`;
+    const url = authWsUrl(`${wsOrigin()}/ws/playback/${deviceId}?${q.toString()}`);
     this.player = new StreamPlayer(this.playerWrap, {
       mode,
       onStatus: (s) => this.app.toast(`Playback: ${s}`),

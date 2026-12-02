@@ -17,6 +17,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from backend.api.alarms import create_alarms_router
+from backend.api.auth import create_auth_router
 from backend.api.config import create_config_router
 from backend.api.devices import create_devices_router
 from backend.api.live import create_live_router
@@ -25,6 +26,7 @@ from backend.api.ptz_audio import create_ptz_audio_router
 from backend.bridge.local_ctrl import create_bridge_router
 from backend.config_store import PROJECT_ROOT, AppSettings
 from backend.media.ffmpeg_utils import resolve_ffmpeg_binary
+from backend.middleware.protection import ProtectionMiddleware
 from backend.state import AppState
 
 logger = logging.getLogger("videoplaytool")
@@ -46,6 +48,9 @@ def create_app(settings: AppSettings | None = None, state: AppState | None = Non
     )
     app.state.app_state = app_state
 
+    # Protection layer: IP allowlist, rate limit, HMAC token auth, RBAC, security headers & audit log
+    app.add_middleware(ProtectionMiddleware, state=app_state)
+
     # Permissive CORS so LAN camera web UIs (http://192.168.x.x) can reach /Cmd-WebLocalCtrl
     app.add_middleware(
         CORSMiddleware,
@@ -56,6 +61,7 @@ def create_app(settings: AppSettings | None = None, state: AppState | None = Non
     )
 
     # Register REST, WebSocket, and /Cmd-WebLocalCtrl bridge routers
+    app.include_router(create_auth_router(app_state))
     app.include_router(create_devices_router(app_state))
     app.include_router(create_live_router(app_state))
     app.include_router(create_playback_router(app_state))
@@ -76,6 +82,8 @@ def create_app(settings: AppSettings | None = None, state: AppState | None = Non
             "app": "VideoPlayTool Linux",
             "version": "1.0.0",
             "ffmpeg": ffmpeg_bin,
+            "db_backend": app_state.settings.db_backend,
+            "auth_enabled": app_state.settings.auth_enabled,
             "bridge_enabled": app_state.settings.bridge_enabled,
             "bridge_port": app_state.bridge_active_port,
             "recordings_dir": str(app_state.settings.recordings_dir),

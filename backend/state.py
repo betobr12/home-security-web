@@ -8,7 +8,8 @@ from contextlib import suppress
 from datetime import datetime
 from typing import Any
 
-from backend.config_store import AppSettings, DeviceProfile, DeviceStore
+from backend.config_store import AppSettings, DeviceProfile
+from backend.db import build_stores
 from backend.dvrip.client import DVRIPClient
 from backend.media.recorder import RecordingManager
 
@@ -19,7 +20,7 @@ class AppState:
     def __init__(self, settings: AppSettings | None = None) -> None:
         self.settings = settings or AppSettings.load()
         self.settings.ensure_dirs()
-        self.device_store = DeviceStore(self.settings.config_dir / "devices.json")
+        self.device_store, self.auth_store = build_stores(self.settings)
         self.recordings = RecordingManager(
             recordings_dir=self.settings.recordings_dir,
             ffmpeg_path=self.settings.ffmpeg_path,

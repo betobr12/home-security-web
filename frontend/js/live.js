@@ -2,7 +2,7 @@
  * Live View controller: 1/4/9/16 grid, stream controls, snapshots, local MP4 recording, PTZ & Two-Way Talk.
  */
 
-import { api, wsOrigin } from "./api.js";
+import { api, authWsUrl, wsOrigin } from "./api.js";
 import { StreamPlayer } from "./player.js";
 
 export class LiveController {
@@ -228,7 +228,9 @@ export class LiveController {
     const stream = opts.stream || this.streamSelect.value;
     const mode = opts.mode || this.modeSelect.value;
     const label = this._deviceLabel(deviceId, channel);
-    const url = `${wsOrigin()}/ws/live/${deviceId}/${channel}?stream=${encodeURIComponent(stream)}&mode=${encodeURIComponent(mode)}`;
+    const url = authWsUrl(
+      `${wsOrigin()}/ws/live/${deviceId}/${channel}?stream=${encodeURIComponent(stream)}&mode=${encodeURIComponent(mode)}`
+    );
 
     tile.deviceId = deviceId;
     tile.channel = channel;
@@ -448,7 +450,7 @@ export class LiveController {
       this.listenCtx = ctx;
       this.listenNextTime = ctx.currentTime + 0.05;
 
-      const ws = new WebSocket(`${wsOrigin()}/ws/audio/${deviceId}/${channel}`);
+      const ws = new WebSocket(authWsUrl(`${wsOrigin()}/ws/audio/${deviceId}/${channel}`));
       ws.binaryType = "arraybuffer";
       this.listenWs = ws;
 
@@ -549,7 +551,7 @@ export class LiveController {
         audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 },
       });
       this.talkStream = stream;
-      const ws = new WebSocket(`${wsOrigin()}/ws/talk/${dev.id}`);
+      const ws = new WebSocket(authWsUrl(`${wsOrigin()}/ws/talk/${dev.id}`));
       ws.binaryType = "arraybuffer";
       this.talkWs = ws;
 

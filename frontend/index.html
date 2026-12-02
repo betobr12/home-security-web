@@ -22,6 +22,8 @@
 
     <div class="topbar-right">
       <span id="healthBadge" class="status-pill">Checking...</span>
+      <span id="authUserBadge" class="status-pill hidden"></span>
+      <button id="btnLogout" class="btn btn-secondary btn-sm hidden">Logout</button>
       <select id="langSelect" class="select-sm" title="Language">
         <option value="en">English</option>
         <option value="pt">Português (BR)</option>
@@ -405,6 +407,22 @@
       <div class="modal-actions">
         <button type="button" id="btnCloseScan" class="btn btn-secondary">Close</button>
       </div>
+    </div>
+  </div>
+
+  <!-- Login Protection Modal -->
+  <div id="loginModal" class="modal hidden">
+    <div class="modal-card">
+      <h3>🔒 VideoPlayTool Linux — Sign In</h3>
+      <p class="hint">Protection layer is enabled. Sign in with your dashboard credentials.</p>
+      <form id="loginForm">
+        <label>Username <input id="loginUser" required autocomplete="username" value="admin" /></label>
+        <label>Password <input id="loginPass" type="password" required autocomplete="current-password" /></label>
+        <div id="loginErrorMsg" class="mini-label" style="color:#fca5a5;"></div>
+        <div class="modal-actions">
+          <button type="submit" class="btn btn-primary btn-full">Sign In</button>
+        </div>
+      </form>
     </div>
   </div>
 

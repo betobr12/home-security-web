@@ -2,14 +2,35 @@
  * Clean REST + WebSocket API wrapper for VideoPlayTool Linux.
  */
 
+export function getAuthToken() {
+  return localStorage.getItem("vpt_token") || "";
+}
+
+export function setAuthToken(token) {
+  if (token) {
+    localStorage.setItem("vpt_token", token);
+  } else {
+    localStorage.removeItem("vpt_token");
+  }
+}
+
 export function wsOrigin() {
   const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
   return `${proto}//${window.location.host}`;
 }
 
+export function authWsUrl(url) {
+  const token = getAuthToken();
+  if (!token) return url;
+  const sep = url.includes("?") ? "&" : "?";
+  return `${url}${sep}token=${encodeURIComponent(token)}`;
+}
+
 export async function apiJson(path, options = {}) {
+  const token = getAuthToken();
+  const authHeaders = token ? { Authorization: `Bearer ${token}` } : {};
   const res = await fetch(path, {
-    headers: { "Content-Type": "application/json", ...(options.headers || {}) },
+    headers: { "Content-Type": "application/json", ...authHeaders, ...(options.headers || {}) },
     ...options,
   });
   const text = await res.text();
@@ -20,6 +41,10 @@ export async function apiJson(path, options = {}) {
     data = { raw: text };
   }
   if (!res.ok) {
+    if (res.status === 401 && path !== "/api/auth/login") {
+      setAuthToken("");
+      window.dispatchEvent(new CustomEvent("vpt-auth-required"));
+    }
     const detail = data?.detail || data?.error || res.statusText;
     throw new Error(typeof detail === "string" ? detail : JSON.stringify(detail));
   }
@@ -28,6 +53,16 @@ export async function apiJson(path, options = {}) {
 
 export const api = {
   health: () => apiJson("/api/health"),
+  authStatus: () => apiJson("/api/auth/status"),
+  login: (username, password) =>
+    apiJson("/api/auth/login", { method: "POST", body: JSON.stringify({ username, password }) }),
+  logout: () => apiJson("/api/auth/logout", { method: "POST" }),
+  me: () => apiJson("/api/auth/me"),
+  listUsers: () => apiJson("/api/auth/users"),
+  createUser: (body) => apiJson("/api/auth/users", { method: "POST", body: JSON.stringify(body) }),
+  deleteUser: (username) => apiJson(`/api/auth/users/${encodeURIComponent(username)}`, { method: "DELETE" }),
+  getAuditLogs: (limit = 100) => apiJson(`/api/auth/audit?limit=${limit}`),
+
   listDevices: () => apiJson("/api/devices"),
   addDevice: (body) => apiJson("/api/devices", { method: "POST", body: JSON.stringify(body) }),
   updateDevice: (id, body) => apiJson(`/api/devices/${id}`, { method: "PUT", body: JSON.stringify(body) }),

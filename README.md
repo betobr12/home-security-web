@@ -129,12 +129,14 @@ sudo apt update && sudo apt install -y \
 Installed automatically into `.venv/` by `./scripts/install_ubuntu.sh`:
 - `fastapi`, `uvicorn[standard]`, `websockets`, `pydantic` — Async HTTP/WebSocket backend & bridge
 - `imageio-ffmpeg` — Self-contained FFmpeg fallback binary
+- `pymysql`, `cryptography` — MySQL 8.0 persistence, Fernet credential encryption, PBKDF2 & HMAC tokens
 - `httpx`, `pytest`, `pytest-asyncio` — Automated unit & integration testing
 
 ### One-Command App Setup
 ```bash
 ./scripts/install_ubuntu.sh
 ```
+*(If you moved or renamed the project folder and `.venv/bin/pip` reports `bad interpreter`, recreate `.venv` with `rm -rf .venv && ./scripts/install_ubuntu.sh`.)*
 This script:
 1. Creates `.venv` and installs all dependencies from [`requirements.txt`](requirements.txt).
 2. Installs `~/.local/share/applications/videoplaytool-linux.desktop` and registers the **`VideoPlayTool://`** URI handler via `xdg-mime`.
@@ -172,6 +174,35 @@ systemctl --user status videoplaytool-linux
 # --port PORT     Override dashboard bind port (default: 8090)
 # --no-bridge     Disable the secondary 54455 bridge listener
 ```
+
+---
+
+## Docker + MySQL + Protection Layer
+
+Run the entire stack in Docker (`videoplaytool` + `mysql:8.0` on `127.0.0.1:3307` so it won't conflict with an existing MySQL on `3306`) while still allowing the containerized app to access the main machine's LAN (`network_mode: host`) for UDP `34569` camera discovery and TCP `34567` video streams:
+
+```bash
+# 1. Configure secrets & MySQL credentials
+cp .env.example .env
+# Edit .env (set VPT_AUTH_SECRET, VPT_ENCRYPTION_KEY, VPT_ADMIN_PASSWORD, VPT_MYSQL_PASSWORD)
+
+# 2. Build and start MySQL 8.0 + VideoPlayTool Linux
+docker compose up -d --build
+
+# 3. View logs / verify health / stop stack
+docker compose ps
+docker compose logs -f videoplaytool
+curl http://127.0.0.1:8090/api/health
+# docker compose down   # stop containers (MySQL data persists in mysql_data volume)
+```
+
+### What the Protection Layer Includes
+- **Encrypted Camera Credentials in MySQL (`backend/db.py`, `backend/crypto.py`)**: Camera passwords are encrypted at rest using **Fernet (AES-128-CBC + HMAC-SHA256)** before being stored in MySQL (`devices.password_enc`), and dashboard user passwords are hashed with **PBKDF2-HMAC-SHA256** (`200,000` iterations).
+- **Middleware Control (`backend/middleware/protection.py`)**:
+  - **Authentication & RBAC**: Protects `/api/*` and `/ws/*` with signed HMAC-SHA256 session tokens (`Authorization: Bearer`, cookie `vpt_token`, or `?token=` for WebSockets). Supports `admin` (full control) and `viewer` (read-only live/playback) roles.
+  - **Sliding-Window Rate Limiting**: Throttles API requests (`VPT_RATE_LIMIT_PER_MIN`) and brute-force login attempts (`VPT_LOGIN_RATE_LIMIT_PER_MIN`), returning `429 Too Many Requests`.
+  - **IP / CIDR Allowlist**: Optional `VPT_ALLOWED_IPS` restriction (e.g., `127.0.0.1,192.168.1.0/24`).
+  - **Security Headers & Audit Log**: Adds `X-Content-Type-Options: nosniff`, `X-Frame-Options: SAMEORIGIN`, `Cache-Control: no-store`, and logs mutating requests and auth failures to MySQL `audit_logs` (`GET /api/auth/audit`).
 
 ---
 
@@ -278,6 +309,12 @@ Run the automated unit & integration test suite (uses the built-in `MockDVRIPSer
 
 ## Troubleshooting
 
+- **`.venv/bin/pip: bad interpreter: ... no such file or directory`**:
+  Python virtual environments hardcode their original directory path. If you moved or renamed the project folder, recreate `.venv`:
+  ```bash
+  rm -rf .venv
+  ./scripts/install_ubuntu.sh
+  ```
 - **Login fails with `Ret=206` ("User account is locked on camera")**:
   Xiongmai V5.07+ firmware locks login after repeated failed password attempts. Power-cycle (unplug/replug) the camera or wait ~15–30 minutes for the lockout to clear, and double-check username/password case sensitivity.
 - **High-resolution (4K / 6 MP) H.265 stream takes a few seconds to start**:

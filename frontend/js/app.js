@@ -2,7 +2,7 @@
  * Main application entrypoint for VideoPlayTool Linux.
  */
 
-import { api } from "./api.js";
+import { api, getAuthToken, setAuthToken } from "./api.js";
 import { AlarmsDebugController } from "./alarms.js";
 import { ConfigController } from "./config.js";
 import { LiveController } from "./live.js";
@@ -78,8 +78,82 @@ class VideoPlayToolApp {
 
     this._bindTopbar();
     this._bindModals();
-    this.refreshHealth();
-    this.refreshDevices();
+    this._bindAuth();
+    this.initApp();
+  }
+
+  async initApp() {
+    await this.refreshHealth();
+    try {
+      const auth = await api.authStatus();
+      if (auth.auth_enabled) {
+        if (!getAuthToken()) {
+          this.showLoginModal();
+          return;
+        }
+        try {
+          const me = await api.me();
+          this.setLoggedInUser(me.user);
+        } catch {
+          this.showLoginModal();
+          return;
+        }
+      }
+    } catch {
+      // ignore if status check fails
+    }
+    await this.refreshDevices();
+  }
+
+  setLoggedInUser(user) {
+    const badge = document.getElementById("authUserBadge");
+    const btnOut = document.getElementById("btnLogout");
+    if (user && user.username) {
+      badge.textContent = `${user.username} (${user.role})`;
+      badge.classList.remove("hidden");
+      btnOut.classList.remove("hidden");
+    } else {
+      badge.classList.add("hidden");
+      btnOut.classList.add("hidden");
+    }
+  }
+
+  showLoginModal() {
+    document.getElementById("loginErrorMsg").textContent = "";
+    document.getElementById("loginModal").classList.remove("hidden");
+  }
+
+  _bindAuth() {
+    window.addEventListener("vpt-auth-required", () => this.showLoginModal());
+
+    document.getElementById("loginForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const user = document.getElementById("loginUser").value.trim();
+      const pass = document.getElementById("loginPass").value;
+      const errEl = document.getElementById("loginErrorMsg");
+      errEl.textContent = "";
+      try {
+        const rsp = await api.login(user, pass);
+        setAuthToken(rsp.token);
+        this.setLoggedInUser(rsp.user);
+        document.getElementById("loginModal").classList.add("hidden");
+        await this.refreshDevices();
+        this.alarms.connectDebugStream();
+        this.toast(`Signed in as ${rsp.user.username}`);
+      } catch (err) {
+        errEl.textContent = err.message;
+      }
+    });
+
+    document.getElementById("btnLogout").addEventListener("click", async () => {
+      try {
+        await api.logout();
+      } catch {}
+      setAuthToken("");
+      this.setLoggedInUser(null);
+      this.live.stopAll();
+      this.showLoginModal();
+    });
   }
 
   getActiveDevice() {
