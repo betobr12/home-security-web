@@ -58,8 +58,11 @@ export const api = {
     apiJson("/api/auth/login", { method: "POST", body: JSON.stringify({ username, password }) }),
   logout: () => apiJson("/api/auth/logout", { method: "POST" }),
   me: () => apiJson("/api/auth/me"),
+  updateMe: (body) => apiJson("/api/auth/me", { method: "PUT", body: JSON.stringify(body) }),
   listUsers: () => apiJson("/api/auth/users"),
   createUser: (body) => apiJson("/api/auth/users", { method: "POST", body: JSON.stringify(body) }),
+  updateUser: (username, body) =>
+    apiJson(`/api/auth/users/${encodeURIComponent(username)}`, { method: "PUT", body: JSON.stringify(body) }),
   deleteUser: (username) => apiJson(`/api/auth/users/${encodeURIComponent(username)}`, { method: "DELETE" }),
   getAuditLogs: (limit = 100) => apiJson(`/api/auth/audit?limit=${limit}`),
 

@@ -7,6 +7,7 @@ import { AlarmsDebugController } from "./alarms.js";
 import { ConfigController } from "./config.js";
 import { LiveController } from "./live.js";
 import { PlaybackController } from "./playback.js";
+import { UsersController } from "./users.js";
 
 const I18N = {
   en: {
@@ -14,6 +15,7 @@ const I18N = {
     tab_playback: "Playback",
     tab_config: "Configuration",
     tab_alarms: "Alarms & Debug",
+    tab_users: "Users & Profile",
     devices_title: "Devices",
     btn_scan: "Scan LAN",
     btn_add: "+ Add",
@@ -41,6 +43,7 @@ const I18N = {
     tab_playback: "Reprodução",
     tab_config: "Configuração",
     tab_alarms: "Alarmes e Debug",
+    tab_users: "Usuários e Perfil",
     devices_title: "Dispositivos",
     btn_scan: "Buscar Rede",
     btn_add: "+ Adicionar",
@@ -75,6 +78,7 @@ class VideoPlayToolApp {
     this.playback = new PlaybackController(this);
     this.config = new ConfigController(this);
     this.alarms = new AlarmsDebugController(this);
+    this.users = new UsersController(this);
 
     this._bindTopbar();
     this._bindModals();
@@ -145,6 +149,10 @@ class VideoPlayToolApp {
       }
     });
 
+    document.getElementById("authUserBadge").style.cursor = "pointer";
+    document.getElementById("authUserBadge").title = "Open My Profile & Users";
+    document.getElementById("authUserBadge").addEventListener("click", () => this.switchTab("users"));
+
     document.getElementById("btnLogout").addEventListener("click", async () => {
       try {
         await api.logout();
@@ -179,6 +187,7 @@ class VideoPlayToolApp {
       p.classList.toggle("active", p.id === `tab-${tabName}`);
     });
     if (tabName === "playback") this.playback.drawTimeline();
+    if (tabName === "users") this.users.loadAll();
   }
 
   openEditDeviceModal(dev) {

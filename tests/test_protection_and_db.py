@@ -96,10 +96,32 @@ def test_protection_middleware_auth_rbac_headers_and_ratelimit(tmp_path: Path) -
         )
         assert tc.get("/api/auth/audit", headers=viewer_hdrs).status_code == 403
 
-        # Admin can view audit logs
+        # Admin can view audit logs and update users
         audit = tc.get("/api/auth/audit", headers=admin_hdrs)
         assert audit.status_code == 200
         assert len(audit.json()["logs"]) >= 1
+
+        # Viewer can update their own profile (My Data) with current_password
+        me_bad = tc.put(
+            "/api/auth/me",
+            headers=viewer_hdrs,
+            json={"current_password": "wrong", "new_username": "viewer2"},
+        )
+        assert me_bad.status_code == 403
+
+        me_ok = tc.put(
+            "/api/auth/me",
+            headers=viewer_hdrs,
+            json={"current_password": "view-pass", "new_username": "viewer2", "new_password": "new-view-pass"},
+        )
+        assert me_ok.status_code == 200
+        assert me_ok.json()["user"]["username"] == "viewer2"
+
+        # Admin can update user role / disable user
+        upd = tc.put("/api/auth/users/viewer2", headers=admin_hdrs, json={"role": "admin", "is_active": False})
+        assert upd.status_code == 200
+        assert upd.json()["user"]["role"] == "admin"
+        assert upd.json()["user"]["is_active"] is False
 
         # Login rate limiter triggers 429 after 5 attempts/min
         for _ in range(3):

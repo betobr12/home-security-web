@@ -112,6 +112,8 @@ def _is_public_route(path: str) -> bool:
 
 
 def _is_viewer_allowed(method: str, path: str) -> bool:
+    if path == "/api/auth/me" and method in ("GET", "PUT"):
+        return True
     if path in _VIEWER_ALLOWED_EXACT and method in ("GET", "WS"):
         return True
     if any(path.startswith(p) for p in _VIEWER_ALLOWED_PREFIXES):

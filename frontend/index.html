@@ -18,6 +18,7 @@
       <button class="tab" data-tab="playback" data-i18n="tab_playback">Playback</button>
       <button class="tab" data-tab="config" data-i18n="tab_config">Configuration</button>
       <button class="tab" data-tab="alarms" data-i18n="tab_alarms">Alarms &amp; Debug</button>
+      <button class="tab" data-tab="users" data-i18n="tab_users">Users &amp; Profile</button>
     </nav>
 
     <div class="topbar-right">
@@ -369,6 +370,78 @@
           <div class="card">
             <h3>Live DVRIP &amp; Bridge Protocol Inspector</h3>
             <div id="debugFeed" class="log-feed"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- USERS & MY PROFILE TAB -->
+      <section id="tab-users" class="tab-panel">
+        <div class="toolbar">
+          <div class="toolbar-group">
+            <button id="btnUsersRefresh" class="btn btn-primary btn-sm">Refresh Users &amp; Audit</button>
+          </div>
+        </div>
+
+        <div class="config-grid">
+          <!-- My Profile / Change My Data -->
+          <div class="card">
+            <h3>👤 My Profile (Change My Data)</h3>
+            <p class="hint">Update your own username or password. Current password is required to confirm changes.</p>
+            <form id="myProfileForm" class="form-grid">
+              <label>Username
+                <input id="myUsername" type="text" required minlength="2" />
+              </label>
+              <label>Role
+                <input id="myRole" type="text" disabled />
+              </label>
+              <label>Current Password
+                <input id="myCurrentPass" type="password" required placeholder="Required to save" />
+              </label>
+              <label>New Password (optional)
+                <input id="myNewPass" type="password" minlength="4" placeholder="Leave blank to keep current" />
+              </label>
+              <label style="grid-column: 1 / -1;">
+                <button type="submit" class="btn btn-primary btn-sm">💾 Save My Data</button>
+              </label>
+            </form>
+            <div id="myProfileMsg" class="mini-label" style="margin-top:8px;"></div>
+          </div>
+
+          <!-- Create New User (Admin) -->
+          <div class="card">
+            <h3>➕ Create Dashboard User (Admin)</h3>
+            <p class="hint"><code>admin</code> has full control; <code>viewer</code> can only watch Live View &amp; Playback.</p>
+            <form id="createUserForm" class="form-grid">
+              <label>Username
+                <input id="newUserName" type="text" required minlength="2" placeholder="operator1" />
+              </label>
+              <label>Role
+                <select id="newUserRole">
+                  <option value="viewer">viewer (Read-Only)</option>
+                  <option value="admin">admin (Full Control)</option>
+                </select>
+              </label>
+              <label style="grid-column: 1 / -1;">Password
+                <input id="newUserPass" type="password" required minlength="4" placeholder="Minimum 4 characters" />
+              </label>
+              <label style="grid-column: 1 / -1;">
+                <button type="submit" class="btn btn-primary btn-sm">Create User</button>
+              </label>
+            </form>
+          </div>
+
+          <!-- Users List -->
+          <div class="card card-wide">
+            <h3>👥 Registered Users</h3>
+            <div id="usersList" class="file-list">
+              <div class="empty-hint">Open this tab while signed in as admin to manage users.</div>
+            </div>
+          </div>
+
+          <!-- Security Audit Log -->
+          <div class="card card-wide">
+            <h3>🛡 Security Audit Log</h3>
+            <div id="auditLogFeed" class="log-feed" style="min-height: 220px; max-height: 300px;"></div>
           </div>
         </div>
       </section>

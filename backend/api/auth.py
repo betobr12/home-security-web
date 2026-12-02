@@ -22,6 +22,18 @@ class UserCreateRequest(BaseModel):
     role: str = Field(default="viewer")
 
 
+class UserUpdateRequest(BaseModel):
+    role: str | None = None
+    is_active: bool | None = None
+    password: str | None = Field(default=None, min_length=4, max_length=128)
+
+
+class ProfileUpdateRequest(BaseModel):
+    current_password: str = Field(min_length=1)
+    new_username: str | None = Field(default=None, min_length=2, max_length=64)
+    new_password: str | None = Field(default=None, min_length=4, max_length=128)
+
+
 def create_auth_router(state: AppState) -> APIRouter:
     router = APIRouter(prefix="/api/auth", tags=["Security & Auth"])
 
@@ -71,9 +83,40 @@ def create_auth_router(state: AppState) -> APIRouter:
         if not user:
             return {
                 "auth_enabled": state.settings.auth_enabled,
-                "user": {"username": "local-admin", "role": "admin"},
+                "user": {"username": state.settings.admin_user, "role": "admin"},
             }
         return {"auth_enabled": True, "user": user}
+
+    @router.put("/me")
+    async def update_me(req: ProfileUpdateRequest, request: Request, response: Response) -> dict[str, Any]:
+        vpt_user = request.scope.get("vpt_user")
+        current_username = vpt_user["username"] if vpt_user else state.settings.admin_user
+        try:
+            updated = state.auth_store.update_my_profile(
+                current_username=current_username,
+                current_password=req.current_password,
+                new_username=req.new_username,
+                new_password=req.new_password,
+            )
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc))
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+
+        token = create_access_token(
+            username=updated.username,
+            role=updated.role,
+            secret=state.settings.auth_secret,
+            ttl_minutes=state.settings.token_ttl_minutes,
+        )
+        response.set_cookie(
+            key="vpt_token",
+            value=token,
+            httponly=False,
+            samesite="lax",
+            max_age=state.settings.token_ttl_minutes * 60,
+        )
+        return {"ok": True, "token": token, "user": updated.to_dict()}
 
     @router.get("/users")
     async def list_users() -> dict[str, Any]:
@@ -88,6 +131,21 @@ def create_auth_router(state: AppState) -> APIRouter:
             raise HTTPException(status_code=400, detail=str(exc))
         except Exception as exc:
             raise HTTPException(status_code=409, detail=f"Could not create user: {exc}")
+
+    @router.put("/users/{username}")
+    async def update_user(username: str, req: UserUpdateRequest) -> dict[str, Any]:
+        try:
+            user = state.auth_store.update_user(
+                username=username,
+                role=req.role,
+                is_active=req.is_active,
+                new_password=req.password,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+        if not user:
+            raise HTTPException(status_code=404, detail="User not found")
+        return {"user": user.to_dict()}
 
     @router.delete("/users/{username}")
     async def delete_user(username: str, request: Request) -> dict[str, Any]:

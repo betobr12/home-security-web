@@ -113,6 +113,55 @@ class JsonAuthAuditStore:
         self._save()
         return UserAccount(username=uname, role=role, is_active=True, created_at=now)
 
+    def update_user(
+        self,
+        username: str,
+        role: str | None = None,
+        is_active: bool | None = None,
+        new_password: str | None = None,
+    ) -> UserAccount | None:
+        rec = self._users.get(username)
+        if not rec:
+            return None
+        if role is not None:
+            if role not in ("admin", "viewer"):
+                raise ValueError("Role must be 'admin' or 'viewer'")
+            rec["role"] = role
+        if is_active is not None:
+            rec["is_active"] = bool(is_active)
+        if new_password:
+            rec["password_hash"] = hash_password(new_password)
+        self._save()
+        return self.get_user(username)
+
+    def update_my_profile(
+        self,
+        current_username: str,
+        current_password: str,
+        new_username: str | None = None,
+        new_password: str | None = None,
+    ) -> UserAccount:
+        rec = self._users.get(current_username)
+        if not rec or not verify_password(current_password, rec.get("password_hash", "")):
+            raise PermissionError("Current password is incorrect")
+
+        target_name = current_username
+        if new_username is not None and new_username.strip() and new_username.strip() != current_username:
+            clean_new = new_username.strip()
+            if clean_new in self._users:
+                raise ValueError("Username already exists")
+            self._users[clean_new] = self._users.pop(current_username)
+            rec = self._users[clean_new]
+            target_name = clean_new
+
+        if new_password:
+            rec["password_hash"] = hash_password(new_password)
+
+        self._save()
+        user = self.get_user(target_name)
+        assert user is not None
+        return user
+
     def delete_user(self, username: str) -> bool:
         if username in self._users:
             del self._users[username]
@@ -399,6 +448,72 @@ class MySQLStore:
                     (uname, pw_hash, role),
                 )
         user = self.get_user(uname)
+        assert user is not None
+        return user
+
+    def update_user(
+        self,
+        username: str,
+        role: str | None = None,
+        is_active: bool | None = None,
+        new_password: str | None = None,
+    ) -> UserAccount | None:
+        if not self.get_user(username):
+            return None
+        fields: list[str] = []
+        values: list[Any] = []
+        if role is not None:
+            if role not in ("admin", "viewer"):
+                raise ValueError("Role must be 'admin' or 'viewer'")
+            fields.append("role = %s")
+            values.append(role)
+        if is_active is not None:
+            fields.append("is_active = %s")
+            values.append(1 if is_active else 0)
+        if new_password:
+            fields.append("password_hash = %s")
+            values.append(hash_password(new_password))
+
+        if fields:
+            values.append(username)
+            with self._connect() as conn:
+                with conn.cursor() as cur:
+                    cur.execute(f"UPDATE users SET {', '.join(fields)} WHERE username = %s", tuple(values))
+        return self.get_user(username)
+
+    def update_my_profile(
+        self,
+        current_username: str,
+        current_password: str,
+        new_username: str | None = None,
+        new_password: str | None = None,
+    ) -> UserAccount:
+        if not self.authenticate_user(current_username, current_password):
+            raise PermissionError("Current password is incorrect")
+
+        fields: list[str] = []
+        values: list[Any] = []
+        target_name = current_username
+
+        if new_username is not None and new_username.strip() and new_username.strip() != current_username:
+            clean_new = new_username.strip()
+            if self.get_user(clean_new):
+                raise ValueError("Username already exists")
+            fields.append("username = %s")
+            values.append(clean_new)
+            target_name = clean_new
+
+        if new_password:
+            fields.append("password_hash = %s")
+            values.append(hash_password(new_password))
+
+        if fields:
+            values.append(current_username)
+            with self._connect() as conn:
+                with conn.cursor() as cur:
+                    cur.execute(f"UPDATE users SET {', '.join(fields)} WHERE username = %s", tuple(values))
+
+        user = self.get_user(target_name)
         assert user is not None
         return user
 
