@@ -9,4 +9,5 @@ __pycache__/
 .env
 recordings/
 snapshots/
+data/
 original_executable/

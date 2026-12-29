@@ -31,6 +31,7 @@ _VIEWER_ALLOWED_EXACT = {
     "/api/recordings",
     "/api/auth/me",
     "/api/config/sections",
+    "/ws/alarms",
 }
 _VIEWER_ALLOWED_PREFIXES = (
     "/api/playback/",

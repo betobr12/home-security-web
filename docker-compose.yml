@@ -1,24 +1,4 @@
 services:
-  mysql:
-    image: mysql:8.0
-    container_name: videoplaytool-mysql
-    restart: unless-stopped
-    ports:
-      # Bind MySQL to localhost on 3307 by default to avoid conflicting with host MySQL on 3306
-      - "127.0.0.1:${VPT_MYSQL_PORT:-3307}:3306"
-    environment:
-      MYSQL_ROOT_PASSWORD: ${VPT_MYSQL_ROOT_PASSWORD:-root_change_me}
-      MYSQL_DATABASE: ${VPT_MYSQL_DATABASE:-videoplaytool}
-      MYSQL_USER: ${VPT_MYSQL_USER:-vpt_user}
-      MYSQL_PASSWORD: ${VPT_MYSQL_PASSWORD:-vpt_secret_pass}
-    volumes:
-      - mysql_data:/var/lib/mysql
-    healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p${VPT_MYSQL_ROOT_PASSWORD:-root_change_me}"]
-      interval: 5s
-      timeout: 5s
-      retries: 20
-
   videoplaytool:
     build:
       context: .
@@ -28,9 +8,6 @@ services:
     # Host network mode gives the container direct access to the main machine's LAN
     # so UDP 34569 camera broadcast discovery and TCP 34567 streams work seamlessly.
     network_mode: host
-    depends_on:
-      mysql:
-        condition: service_healthy
     environment:
       VPT_HOST: ${VPT_HOST:-0.0.0.0}
       VPT_PORT: ${VPT_PORT:-8090}
@@ -38,11 +15,12 @@ services:
       VPT_BRIDGE_HOST: ${VPT_BRIDGE_HOST:-127.0.0.1}
       VPT_BRIDGE_PORT: ${VPT_BRIDGE_PORT:-54455}
 
-      VPT_DB_BACKEND: mysql
-      VPT_MYSQL_HOST: 127.0.0.1
+      # Default lightweight local JSON persistence; set VPT_DB_BACKEND=mysql in .env to use external MySQL
+      VPT_DB_BACKEND: ${VPT_DB_BACKEND:-json}
+      VPT_MYSQL_HOST: ${VPT_MYSQL_HOST:-127.0.0.1}
       VPT_MYSQL_PORT: ${VPT_MYSQL_PORT:-3307}
-      VPT_MYSQL_USER: ${VPT_MYSQL_USER:-vpt_user}
-      VPT_MYSQL_PASSWORD: ${VPT_MYSQL_PASSWORD:-vpt_secret_pass}
+      VPT_MYSQL_USER: ${VPT_MYSQL_USER:-}
+      VPT_MYSQL_PASSWORD: ${VPT_MYSQL_PASSWORD:-}
       VPT_MYSQL_DATABASE: ${VPT_MYSQL_DATABASE:-videoplaytool}
 
       VPT_AUTH_ENABLED: ${VPT_AUTH_ENABLED:-true}
@@ -57,8 +35,6 @@ services:
     volumes:
       - ./config:/app/config
       - ./frontend:/app/frontend
+      - ./data/config:/root/.config/videoplaytool-linux
       - ./recordings:/root/Videos/VideoPlayTool
       - ./snapshots:/root/Pictures/VideoPlayTool
-
-volumes:
-  mysql_data:

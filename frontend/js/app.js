@@ -107,6 +107,7 @@ class VideoPlayToolApp {
       // ignore if status check fails
     }
     await this.refreshDevices();
+    this.alarms.connectDebugStream();
   }
 
   setLoggedInUser(user) {
@@ -188,6 +189,12 @@ class VideoPlayToolApp {
     });
     if (tabName === "playback") this.playback.drawTimeline();
     if (tabName === "users") this.users.loadAll();
+    if (tabName === "alarms") {
+      this.alarms.connectDebugStream();
+      if (!this.alarms.alarmWs) {
+        this.alarms.subscribeAllAlarms();
+      }
+    }
   }
 
   openEditDeviceModal(dev) {

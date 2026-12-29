@@ -390,8 +390,11 @@ class DVRIPClient:
             with suppress(Exception):
                 await self.enable_alarms()
             while self.connected:
-                item = await q.get()
-                yield item
+                try:
+                    item = await asyncio.wait_for(q.get(), timeout=1.0)
+                    yield item
+                except asyncio.TimeoutError:
+                    continue
         finally:
             if q in self._alarm_queues:
                 self._alarm_queues.remove(q)

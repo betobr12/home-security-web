@@ -167,7 +167,9 @@ def test_mysql_store_encrypts_camera_password(tmp_path: Path) -> None:
     mock_conn.__enter__.return_value = mock_conn
     mock_conn.cursor.return_value.__enter__.return_value = mock_cursor
 
-    with patch("backend.db.pymysql.connect", return_value=mock_conn):
+    with patch("backend.db.pymysql.connect", return_value=mock_conn), patch(
+        "backend.migrations.pymysql.connect", return_value=mock_conn
+    ):
         store = MySQLStore(settings)
         dev = store.add(name="Gate", host="192.168.1.87", username="sacada77", password="pipoca88")
         assert dev.password == "pipoca88"
@@ -179,3 +181,58 @@ def test_mysql_store_encrypts_camera_password(tmp_path: Path) -> None:
         # Index 6 is password_enc: must be encrypted, never plaintext
         assert params[6] != "pipoca88"
         assert store.cipher.decrypt(params[6]) == "pipoca88"
+
+
+def test_migrations_and_seeders(tmp_path: Path) -> None:
+    import json
+    from backend.config_store import DeviceStore
+    from backend.db import JsonAuthAuditStore
+    from backend.migrations import run_migrations
+    from backend.seeders import run_seeders
+
+    settings = AppSettings(
+        recordings_dir=tmp_path / "rec",
+        snapshots_dir=tmp_path / "snap",
+        config_dir=tmp_path / "cfg",
+        db_backend="mysql",
+        admin_user="rootadmin",
+        admin_password="secret",
+    )
+
+    executed: list[str] = []
+    mock_cursor = MagicMock()
+    # First run: schema_migrations returns empty -> 001 should apply
+    mock_cursor.fetchall.return_value = []
+
+    def _exec(sql, params=None):
+        executed.append(sql)
+        return 1
+
+    mock_cursor.execute.side_effect = _exec
+    mock_conn = MagicMock()
+    mock_conn.__enter__.return_value = mock_conn
+    mock_conn.cursor.return_value.__enter__.return_value = mock_cursor
+
+    with patch("backend.migrations.pymysql.connect", return_value=mock_conn):
+        applied = run_migrations(settings, attempts=1, delay=0)
+        assert "001" in applied
+        assert any("CREATE TABLE IF NOT EXISTS users" in s for s in executed)
+
+        # Second run: 001 already recorded -> should be skipped
+        mock_cursor.fetchall.return_value = [{"version": "001"}]
+        applied_again = run_migrations(settings, attempts=1, delay=0)
+        assert applied_again == []
+
+    # Test seeder with optional viewer + devices.json import
+    (tmp_path / "cfg").mkdir(parents=True, exist_ok=True)
+    (tmp_path / "cfg" / "devices.json").write_text(
+        json.dumps([{"id": "cam1", "name": "Front", "host": "192.168.1.87", "port": 34567}]),
+        encoding="utf-8",
+    )
+    dev_store = DeviceStore(tmp_path / "cfg" / "target_devices.json")
+    auth_store = JsonAuthAuditStore(tmp_path / "cfg" / "users.json", "rootadmin", "secret")
+    res = run_seeders(settings, dev_store, auth_store, with_viewer=True, import_json=True)
+    assert res["viewer_created"] is True
+    assert res["devices_imported"] == 1
+    assert auth_store.get_user("viewer") is not None
+    assert len(dev_store.list_devices()) == 1

@@ -177,23 +177,47 @@ systemctl --user status videoplaytool-linux
 
 ---
 
-## Docker + MySQL + Protection Layer
+## Docker + Protection Layer (Optional MySQL)
 
-Run the entire stack in Docker (`videoplaytool` + `mysql:8.0` on `127.0.0.1:3307` so it won't conflict with an existing MySQL on `3306`) while still allowing the containerized app to access the main machine's LAN (`network_mode: host`) for UDP `34569` camera discovery and TCP `34567` video streams:
+Run VideoPlayTool Linux in Docker with `network_mode: host` so the containerized app accesses the main machine's LAN directly for UDP `34569` camera discovery and TCP `34567` video streams.
 
+### Option A: Default Standalone Docker (Local JSON Storage, No MySQL)
 ```bash
-# 1. Configure secrets & MySQL credentials
+# 1. Configure secrets
 cp .env.example .env
-# Edit .env (set VPT_AUTH_SECRET, VPT_ENCRYPTION_KEY, VPT_ADMIN_PASSWORD, VPT_MYSQL_PASSWORD)
+# Edit .env (set VPT_AUTH_SECRET, VPT_ADMIN_PASSWORD, etc.)
 
-# 2. Build and start MySQL 8.0 + VideoPlayTool Linux
+# 2. Build and start VideoPlayTool Linux
 docker compose up -d --build
 
-# 3. View logs / verify health / stop stack
+# 3. View logs / verify health
 docker compose ps
 docker compose logs -f videoplaytool
 curl http://127.0.0.1:8090/api/health
-# docker compose down   # stop containers (MySQL data persists in mysql_data volume)
+```
+
+### Option B: Optional MySQL 8.0 Stack (`docker-compose-mysql.yml`)
+Uses `mysql:8.0` bound to `127.0.0.1:3307` (avoiding host `3306` conflicts) with Fernet-encrypted camera credentials, automatic SQL migrations, and idempotent seeders:
+```bash
+cp .env.example .env
+docker compose -f docker-compose-mysql.yml up -d --build
+# docker compose -f docker-compose-mysql.yml down   # stop stack
+```
+
+#### Migrations & Seeders CLI
+Migrations (`backend/migrations/versions/*.sql`) and seeders (`backend/seeders/`) run automatically on startup, or can be invoked manually:
+```bash
+# Inside Docker (uses the container's global python — no .venv inside /app):
+docker exec -it videoplaytool-app python -m backend.migrations --status
+docker exec -it videoplaytool-app python -m backend.migrations
+docker exec -it videoplaytool-app python -m backend.seeders
+docker exec -it videoplaytool-app python -m backend.seeders --with-viewer
+
+# Directly on the Ubuntu / Pop!_OS host (requires .venv):
+.venv/bin/python -m backend.migrations --status
+.venv/bin/python -m backend.migrations
+.venv/bin/python -m backend.seeders
+.venv/bin/python -m backend.seeders --with-viewer
 ```
 
 ### What the Protection Layer Includes

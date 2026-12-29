@@ -17,6 +17,8 @@ from pymysql.cursors import DictCursor
 
 from backend.config_store import AppSettings, DeviceProfile, DeviceStore
 from backend.crypto import CredentialCipher, hash_password, verify_password
+from backend.migrations import run_migrations
+from backend.seeders import run_seeders
 
 logger = logging.getLogger(__name__)
 
@@ -200,10 +202,7 @@ class MySQLStore:
     def __init__(self, settings: AppSettings) -> None:
         self.settings = settings
         self.cipher = CredentialCipher(settings.encryption_key)
-        self._init_schema_with_retry()
-        if not self.list_users():
-            self.create_user(settings.admin_user, settings.admin_password, role="admin")
-            logger.info("Seeded initial MySQL admin user '%s'", settings.admin_user)
+        run_migrations(settings)
 
     def _connect(self) -> pymysql.Connection:
         return pymysql.connect(
@@ -217,71 +216,6 @@ class MySQLStore:
             autocommit=True,
             connect_timeout=5,
         )
-
-    def _init_schema_with_retry(self, attempts: int = 15, delay: float = 2.0) -> None:
-        last_err: Exception | None = None
-        for attempt in range(1, attempts + 1):
-            try:
-                with self._connect() as conn:
-                    with conn.cursor() as cur:
-                        cur.execute(
-                            """
-                            CREATE TABLE IF NOT EXISTS users (
-                                id INT AUTO_INCREMENT PRIMARY KEY,
-                                username VARCHAR(64) NOT NULL UNIQUE,
-                                password_hash VARCHAR(255) NOT NULL,
-                                role VARCHAR(16) NOT NULL DEFAULT 'viewer',
-                                is_active TINYINT(1) NOT NULL DEFAULT 1,
-                                created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
-                            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
-                            """
-                        )
-                        cur.execute(
-                            """
-                            CREATE TABLE IF NOT EXISTS devices (
-                                id VARCHAR(32) PRIMARY KEY,
-                                name VARCHAR(128) NOT NULL,
-                                host VARCHAR(128) NOT NULL,
-                                port INT NOT NULL DEFAULT 34567,
-                                http_port INT NOT NULL DEFAULT 80,
-                                username VARCHAR(64) NOT NULL DEFAULT 'admin',
-                                password_enc TEXT NOT NULL,
-                                channels INT NOT NULL DEFAULT 1,
-                                mac VARCHAR(32) NOT NULL DEFAULT '',
-                                serial VARCHAR(64) NOT NULL DEFAULT '',
-                                created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-                                updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
-                            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
-                            """
-                        )
-                        cur.execute(
-                            """
-                            CREATE TABLE IF NOT EXISTS audit_logs (
-                                id BIGINT AUTO_INCREMENT PRIMARY KEY,
-                                username VARCHAR(64) NOT NULL DEFAULT 'anonymous',
-                                client_ip VARCHAR(64) NOT NULL DEFAULT '',
-                                method VARCHAR(16) NOT NULL,
-                                path VARCHAR(255) NOT NULL,
-                                status_code INT NOT NULL,
-                                detail VARCHAR(512) NOT NULL DEFAULT '',
-                                created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-                                INDEX idx_audit_created (created_at)
-                            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
-                            """
-                        )
-                return
-            except Exception as exc:
-                last_err = exc
-                logger.warning(
-                    "Waiting for MySQL at %s:%s (attempt %d/%d): %s",
-                    self.settings.mysql_host,
-                    self.settings.mysql_port,
-                    attempt,
-                    attempts,
-                    exc,
-                )
-                time.sleep(delay)
-        raise RuntimeError(f"Failed to initialize MySQL schema: {last_err}")
 
     def _row_to_device(self, row: dict[str, Any]) -> DeviceProfile:
         return DeviceProfile(
@@ -558,10 +492,15 @@ class MySQLStore:
                 return rows
 
 
-def build_stores(settings: AppSettings) -> tuple[DeviceStore | MySQLStore, JsonAuthAuditStore | MySQLStore]:
-    """Instantiate configured storage backend ('mysql' or 'json')."""
+def build_stores(
+    settings: AppSettings,
+    seed: bool = True,
+) -> tuple[DeviceStore | MySQLStore, JsonAuthAuditStore | MySQLStore]:
+    """Instantiate configured storage backend ('mysql' or 'json') and optionally run idempotent seeders."""
     if settings.db_backend == "mysql":
         mysql_store = MySQLStore(settings)
+        if seed:
+            run_seeders(settings, mysql_store, mysql_store)
         return mysql_store, mysql_store
 
     dev_store = DeviceStore(settings.config_dir / "devices.json")
@@ -570,4 +509,6 @@ def build_stores(settings: AppSettings) -> tuple[DeviceStore | MySQLStore, JsonA
         admin_user=settings.admin_user,
         admin_password=settings.admin_password,
     )
+    if seed:
+        run_seeders(settings, dev_store, auth_store, import_json=False)
     return dev_store, auth_store

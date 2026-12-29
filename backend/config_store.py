@@ -28,6 +28,24 @@ def _env_int(key: str, default: int) -> int:
     return int(val.strip())
 
 
+def _load_dotenv(env_path: Path) -> None:
+    """Load key=value pairs from .env without overriding existing process environment variables."""
+    if not env_path.exists():
+        return
+    try:
+        for raw_line in env_path.read_text(encoding="utf-8").splitlines():
+            line = raw_line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            key, val = line.split("=", 1)
+            key = key.strip()
+            val = val.strip().strip('"').strip("'")
+            if key:
+                os.environ.setdefault(key, val)
+    except Exception:
+        pass
+
+
 @dataclass
 class AppSettings:
     host: str = "127.0.0.1"
@@ -36,12 +54,12 @@ class AppSettings:
     bridge_host: str = "127.0.0.1"
     bridge_port: int = 54455
 
-    # Database settings ("json" or "mysql")
+    # Database settings ("json" or "mysql" — MySQL host/user/password configured in .env)
     db_backend: str = "json"
     mysql_host: str = "127.0.0.1"
-    mysql_port: int = 3306
-    mysql_user: str = "vpt_user"
-    mysql_password: str = "vpt_secret_pass"
+    mysql_port: int = 3307
+    mysql_user: str = ""
+    mysql_password: str = ""
     mysql_database: str = "videoplaytool"
 
     # Security / Middleware protection layer
@@ -70,6 +88,7 @@ class AppSettings:
 
     @classmethod
     def load(cls, path: Path | None = None) -> "AppSettings":
+        _load_dotenv(PROJECT_ROOT / ".env")
         cfg_path = path or DEFAULT_SETTINGS_PATH
         settings = cls()
         if cfg_path.exists():
