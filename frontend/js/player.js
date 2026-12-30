@@ -16,6 +16,9 @@ export class StreamPlayer {
     this.lastBlobUrl = null;
     this.zoom = 1;
     this.active = false;
+    this._wsUrl = null;
+    this._eof = false;
+    this._reconnectTimer = null;
   }
 
   setZoom(factor) {
@@ -29,6 +32,8 @@ export class StreamPlayer {
   connect(wsUrl) {
     this.stop();
     this.active = true;
+    this._eof = false;
+    this._wsUrl = wsUrl;
     this.container.innerHTML = "";
 
     const useMse = this.mode === "fmp4" && "MediaSource" in window;
@@ -70,7 +75,10 @@ export class StreamPlayer {
       try {
         this.sourceBuffer = ms.addSourceBuffer(mime);
         this.sourceBuffer.mode = "segments";
-        this.sourceBuffer.addEventListener("updateend", () => this._flushQueue());
+        this.sourceBuffer.addEventListener("updateend", () => {
+          this._syncLiveEdge();
+          this._flushQueue();
+        });
         this.sourceBuffer.addEventListener("error", () => {
           this._emitStatus("MSE buffer error — try MJPEG mode");
         });
@@ -97,7 +105,18 @@ export class StreamPlayer {
     this.ws = ws;
 
     ws.onopen = () => this._emitStatus("Connected");
-    ws.onclose = () => this._emitStatus("Stopped");
+    ws.onclose = () => {
+      if (this.active && !this._eof && this._wsUrl) {
+        this._emitStatus("Reconnecting...");
+        clearTimeout(this._reconnectTimer);
+        const url = this._wsUrl;
+        this._reconnectTimer = setTimeout(() => {
+          if (this.active) this.connect(url);
+        }, 1500);
+      } else {
+        this._emitStatus("Stopped");
+      }
+    };
     ws.onerror = () => this._emitStatus("Stream error");
 
     ws.onmessage = (evt) => {
@@ -106,7 +125,10 @@ export class StreamPlayer {
         try {
           const msg = JSON.parse(evt.data);
           if (msg.error) this._emitStatus(`Error: ${msg.error}`);
-          if (msg.type === "eof") this._emitStatus("Playback finished");
+          if (msg.type === "eof") {
+            this._eof = true;
+            this._emitStatus("Playback finished");
+          }
         } catch {
           // ignore
         }
@@ -129,22 +151,24 @@ export class StreamPlayer {
     };
   }
 
+  _syncLiveEdge() {
+    if (!this.videoEl || this.videoEl.buffered.length === 0) return;
+    const start = this.videoEl.buffered.start(0);
+    const end = this.videoEl.buffered.end(this.videoEl.buffered.length - 1);
+    if (this.videoEl.currentTime < start || end - this.videoEl.currentTime > 2.5) {
+      this.videoEl.currentTime = Math.max(start, end - 0.25);
+    }
+    if (this.videoEl.paused) {
+      this.videoEl.play().catch(() => {});
+    }
+  }
+
   _flushQueue() {
     if (!this.sourceBuffer || this.sourceBuffer.updating || this.queue.length === 0) return;
     if (!this.mediaSource || this.mediaSource.readyState !== "open") return;
     const chunk = this.queue.shift();
     try {
       this.sourceBuffer.appendBuffer(chunk);
-      if (this.videoEl && this.videoEl.paused) {
-        this.videoEl.play().catch(() => {});
-      }
-      // Keep live latency tight if buffer drifts behind
-      if (this.videoEl && this.videoEl.buffered.length > 0) {
-        const end = this.videoEl.buffered.end(this.videoEl.buffered.length - 1);
-        if (end - this.videoEl.currentTime > 2.5) {
-          this.videoEl.currentTime = end - 0.3;
-        }
-      }
     } catch (err) {
       this.queue.length = 0;
       this._emitStatus(`MSE append error: ${err.message}`);
@@ -157,6 +181,9 @@ export class StreamPlayer {
 
   stop() {
     this.active = false;
+    this._eof = true;
+    clearTimeout(this._reconnectTimer);
+    this._reconnectTimer = null;
     this.queue = [];
     if (this.ws) {
       try { this.ws.close(); } catch {}

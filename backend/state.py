@@ -103,12 +103,16 @@ class AppState:
                 raise ConnectionError(f"Device {device_id} is not connected")
             return await self._connect_profile(profile)
 
-    async def connect_device(self, device_id: str) -> dict[str, Any]:
+    async def connect_device(self, device_id: str, force: bool = False) -> dict[str, Any]:
         profile = self.device_store.get(device_id)
         if not profile:
             raise KeyError(f"Unknown device_id: {device_id}")
         async with self._lock_for(device_id):
-            client = await self._connect_profile(profile)
+            existing = self.clients.get(device_id)
+            if existing and existing.connected and not force:
+                client = existing
+            else:
+                client = await self._connect_profile(profile)
             return {
                 "connected": True,
                 "device_id": device_id,
