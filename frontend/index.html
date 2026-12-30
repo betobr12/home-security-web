@@ -9,8 +9,9 @@
 <body>
   <header class="topbar">
     <div class="brand">
+      <button id="btnToggleSidebar" class="btn btn-secondary btn-sm mobile-only" title="Toggle Devices">☰</button>
       <span class="brand-dot"></span>
-      <strong>VideoPlayTool</strong> <span class="badge">Linux Open-Source</span>
+      <strong>VideoPlayTool</strong> <span class="badge hide-sm">Linux Open-Source</span>
     </div>
 
     <nav class="tabs" id="mainTabs">
@@ -34,7 +35,7 @@
 
   <div class="layout">
     <!-- Left Sidebar: Cameras & DVRs -->
-    <aside class="sidebar">
+    <aside id="sidebarPanel" class="sidebar">
       <div class="sidebar-header">
         <h2 data-i18n="devices_title">Devices</h2>
         <div class="btn-row">

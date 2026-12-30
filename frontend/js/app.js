@@ -218,6 +218,19 @@ class VideoPlayToolApp {
 
     const langSelect = document.getElementById("langSelect");
     langSelect.addEventListener("change", () => this.applyLang(langSelect.value));
+
+    const sidebar = document.getElementById("sidebarPanel");
+    const toggleBtn = document.getElementById("btnToggleSidebar");
+    if (sidebar && toggleBtn) {
+      toggleBtn.addEventListener("click", () => sidebar.classList.toggle("sidebar-open"));
+    }
+  }
+
+  closeMobileSidebar() {
+    const sidebar = document.getElementById("sidebarPanel");
+    if (sidebar && window.innerWidth <= 960) {
+      sidebar.classList.remove("sidebar-open");
+    }
   }
 
   applyLang(code) {
@@ -395,6 +408,7 @@ class VideoPlayToolApp {
           this.setActiveDevice(dev.id);
           // Open in the next sequential tile (auto-expanding grid 1x1 -> 2x2 -> 3x3 -> 4x4 as needed)
           this.live.openChannelSequential(dev.id, 0);
+          this.closeMobileSidebar();
         } catch (err) {
           this.toast(`Connect failed: ${err.message}`);
         }
@@ -430,6 +444,7 @@ class VideoPlayToolApp {
           e.stopPropagation();
           this.setActiveDevice(dev.id);
           this.live.openChannelSequential(dev.id, ch);
+          this.closeMobileSidebar();
         });
         pills.appendChild(pill);
       }
