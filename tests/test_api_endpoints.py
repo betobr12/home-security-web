@@ -104,3 +104,54 @@ async def test_full_rest_and_streaming_pipeline(tmp_path: Path) -> None:
     assert out["health"]["ffmpeg"] != "missing"
     assert out["snapshot_size"] > 100
     assert out["mp4_size"] > 100
+
+
+@pytest.mark.asyncio
+async def test_concurrent_live_viewers_share_stream(tmp_path: Path) -> None:
+    """Two devices/browsers watching the same camera channel share one upstream stream without dropping."""
+    server = MockDVRIPServer(username="admin", password="123", channels=1)
+    port = await server.start()
+    settings = AppSettings(
+        recordings_dir=tmp_path / "rec",
+        snapshots_dir=tmp_path / "snap",
+        config_dir=tmp_path / "cfg",
+    )
+    app = create_app(settings=settings)
+    got: dict = {"ws1": 0, "ws2": 0}
+
+    def _run_two_clients() -> None:
+        with TestClient(app) as tc:
+            dev = tc.post(
+                "/api/devices",
+                json={"name": "Shared Cam", "host": "127.0.0.1", "port": port, "username": "admin", "password": "123"},
+            ).json()
+            dev_id = dev["id"]
+            with tc.websocket_connect(f"/ws/live/{dev_id}/0?stream=Main&mode=fmp4") as ws1:
+                meta1 = ws1.receive_json()
+                assert meta1["type"] == "meta"
+                c1 = ws1.receive_bytes()
+                assert len(c1) > 0
+                got["ws1"] += len(c1)
+
+                # Second device joins the exact same camera channel while ws1 is still open
+                with tc.websocket_connect(f"/ws/live/{dev_id}/0?stream=Main&mode=fmp4") as ws2:
+                    meta2 = ws2.receive_json()
+                    assert meta2["type"] == "meta"
+                    c2 = ws2.receive_bytes()
+                    assert len(c2) > 0
+                    got["ws2"] += len(c2)
+
+                    # ws1 continues receiving live bytes without losing connection
+                    c1_next = ws1.receive_bytes()
+                    assert len(c1_next) > 0
+                    got["ws1"] += len(c1_next)
+
+    t = threading.Thread(target=_run_two_clients)
+    t.start()
+    while t.is_alive():
+        await asyncio.sleep(0.02)
+    t.join()
+
+    await server.stop()
+    assert got["ws1"] > 0
+    assert got["ws2"] > 0
