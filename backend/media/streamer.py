@@ -69,7 +69,7 @@ class MediaStreamer:
         if input_codec == "h265" and self.transcode_hevc:
             vcodec_args = [
                 "-vf",
-                "scale=min(1920\\,iw):-2",
+                "scale=min(1280\\,iw):-2",
                 "-c:v",
                 "libx264",
                 "-profile:v",
@@ -80,6 +80,8 @@ class MediaStreamer:
                 "ultrafast",
                 "-tune",
                 "zerolatency",
+                "-threads",
+                "2",
                 "-pix_fmt",
                 "yuv420p",
                 "-g",
