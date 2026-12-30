@@ -64,15 +64,23 @@ export class StreamPlayer {
     this.mediaSource = ms;
     video.src = URL.createObjectURL(ms);
 
+    video.addEventListener("error", () => {
+      if (this.active) {
+        this.queue.length = 0;
+        this._recoverMse("Video decode error");
+      }
+    });
+
     ms.addEventListener("sourceopen", () => {
       if (!this.active) return;
       const codecs = [
+        'video/mp4; codecs="avc1.640029"',
+        'video/mp4; codecs="avc1.4D4029"',
         'video/mp4; codecs="avc1.42E029"',
         'video/mp4; codecs="avc1.42E01F"',
-        'video/mp4; codecs="avc1.640029"',
         'video/mp4; codecs="avc1.42E01E"',
       ];
-      const mime = codecs.find((c) => MediaSource.isTypeSupported(c)) || 'video/mp4; codecs="avc1.42E029"';
+      const mime = codecs.find((c) => MediaSource.isTypeSupported(c)) || 'video/mp4; codecs="avc1.640029"';
       try {
         this.sourceBuffer = ms.addSourceBuffer(mime);
         this.sourceBuffer.mode = "segments";
@@ -81,10 +89,11 @@ export class StreamPlayer {
           this._flushQueue();
         });
         this.sourceBuffer.addEventListener("error", () => {
-          this._emitStatus("MSE buffer error — try MJPEG mode");
+          this.queue.length = 0;
+          this._recoverMse("MSE buffer error");
         });
       } catch (err) {
-        this._emitStatus(`MSE init error: ${err.message}`);
+        this._recoverMse(`MSE init error: ${err.message}`);
         return;
       }
       this._openSocket(wsUrl, "fmp4");
