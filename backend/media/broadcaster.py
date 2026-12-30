@@ -145,7 +145,7 @@ class _StreamSession:
                 self._pending_moof = None
                 if _mdat_has_h264_idr(frag):
                     self.gop_chunks = [frag]
-                else:
+                elif self.gop_chunks:
                     self.gop_chunks.append(frag)
                     if len(self.gop_chunks) > 90:
                         self.gop_chunks = self.gop_chunks[-90:]

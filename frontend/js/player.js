@@ -19,6 +19,7 @@ export class StreamPlayer {
     this._wsUrl = null;
     this._eof = false;
     this._reconnectTimer = null;
+    this._mseFailCount = 0;
   }
 
   setZoom(factor) {
@@ -153,6 +154,7 @@ export class StreamPlayer {
 
   _syncLiveEdge() {
     if (!this.videoEl || this.videoEl.buffered.length === 0) return;
+    if (!this.videoEl.error) this._mseFailCount = 0;
     const start = this.videoEl.buffered.start(0);
     const end = this.videoEl.buffered.end(this.videoEl.buffered.length - 1);
     if (this.videoEl.currentTime < start || end - this.videoEl.currentTime > 2.5) {
@@ -163,15 +165,38 @@ export class StreamPlayer {
     }
   }
 
+  _recoverMse(reason) {
+    if (!this.active || !this._wsUrl) return;
+    this._mseFailCount += 1;
+    let nextUrl = this._wsUrl;
+    if (this._mseFailCount >= 2 && nextUrl.includes("mode=fmp4")) {
+      // Automatic fallback to MJPEG if browser MediaSource cannot decode this stream
+      nextUrl = nextUrl.replace("mode=fmp4", "mode=mjpeg");
+      this.mode = "mjpeg";
+      this._emitStatus("Switching to MJPEG...");
+    } else {
+      this._emitStatus(`${reason} — recovering...`);
+    }
+    clearTimeout(this._reconnectTimer);
+    this._reconnectTimer = setTimeout(() => {
+      if (this.active) this.connect(nextUrl);
+    }, 600);
+  }
+
   _flushQueue() {
     if (!this.sourceBuffer || this.sourceBuffer.updating || this.queue.length === 0) return;
     if (!this.mediaSource || this.mediaSource.readyState !== "open") return;
+    if (this.videoEl && this.videoEl.error) {
+      this.queue.length = 0;
+      this._recoverMse("MSE decode error");
+      return;
+    }
     const chunk = this.queue.shift();
     try {
       this.sourceBuffer.appendBuffer(chunk);
     } catch (err) {
       this.queue.length = 0;
-      this._emitStatus(`MSE append error: ${err.message}`);
+      this._recoverMse(`MSE error: ${err.message}`);
     }
   }
 
