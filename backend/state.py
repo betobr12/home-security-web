@@ -11,6 +11,7 @@ from typing import Any
 from backend.config_store import AppSettings, DeviceProfile
 from backend.db import build_stores
 from backend.dvrip.client import DVRIPClient
+from backend.media.broadcaster import LiveStreamHub
 from backend.media.recorder import RecordingManager
 
 
@@ -24,6 +25,10 @@ class AppState:
         self.recordings = RecordingManager(
             recordings_dir=self.settings.recordings_dir,
             ffmpeg_path=self.settings.ffmpeg_path,
+        )
+        self.stream_hub = LiveStreamHub(
+            ffmpeg_path=self.settings.ffmpeg_path,
+            transcode_hevc=self.settings.transcode_hevc_to_h264,
         )
         self.clients: dict[str, DVRIPClient] = {}
         self._client_locks: dict[str, asyncio.Lock] = {}
@@ -132,12 +137,14 @@ class AppState:
         return client
 
     async def disconnect_device(self, device_id: str) -> None:
+        await self.stream_hub.stop_device(device_id)
         async with self._lock_for(device_id):
             client = self.clients.pop(device_id, None)
             if client:
                 await client.close()
 
     async def shutdown(self) -> None:
+        await self.stream_hub.stop_all()
         await self.recordings.stop_all()
         for dev_id in list(self.clients.keys()):
             await self.disconnect_device(dev_id)

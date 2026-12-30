@@ -12,7 +12,6 @@ from fastapi.responses import Response
 from backend.dvrip.protocol import MediaFrame
 from backend.media.audio import alaw_to_pcm16
 from backend.media.recorder import capture_jpeg_snapshot
-from backend.media.streamer import MediaStreamer
 from backend.state import AppState
 
 
@@ -29,8 +28,12 @@ def create_live_router(state: AppState) -> APIRouter:
     ) -> None:
         await ws.accept()
         stream_mode = (mode or state.settings.default_stream_mode).lower()
+        if stream_mode not in ("fmp4", "mjpeg"):
+            stream_mode = "fmp4"
+
         try:
-            client = await state.get_client(device_id, auto_connect=True)
+            # Verify device exists & connect before subscribing
+            await state.get_client(device_id, auto_connect=True)
         except Exception as exc:
             await ws.send_json({"error": str(exc)})
             await ws.close(code=1011)
@@ -44,26 +47,36 @@ def create_live_router(state: AppState) -> APIRouter:
                 state.keyframe_cache[(device_id, channel)] = (frame.codec, frame.data)
             state.recordings.write_frame(device_id, channel, frame.data)
 
-        streamer = MediaStreamer(
-            ffmpeg_path=state.settings.ffmpeg_path,
+        session, bootstrap, q = await state.stream_hub.subscribe(
+            device_id=device_id,
+            channel=channel,
+            stream_type=stream,
             mode=stream_mode,
-            transcode_hevc=state.settings.transcode_hevc_to_h264,
+            client_factory=lambda: state.get_client(device_id, auto_connect=True),
+            on_frame=_on_frame,
         )
+
         try:
             await ws.send_json(
                 {
                     "type": "meta",
-                    "mode": streamer.mode,
+                    "mode": session.mode,
                     "device_id": device_id,
                     "channel": channel,
                     "stream": stream,
                 }
             )
-            async for chunk in streamer.stream_frames(
-                client.stream_live(channel=channel, stream_type=stream),
-                on_video_frame=_on_frame,
-            ):
-                await ws.send_bytes(chunk)
+            for init_chunk in bootstrap:
+                await ws.send_bytes(init_chunk)
+
+            while True:
+                item = await q.get()
+                if item is None:
+                    break
+                if isinstance(item, dict):
+                    await ws.send_json(item)
+                    break
+                await ws.send_bytes(item)
         except WebSocketDisconnect:
             pass
         except asyncio.CancelledError:
@@ -74,6 +87,7 @@ def create_live_router(state: AppState) -> APIRouter:
             except Exception:
                 pass
         finally:
+            session.unsubscribe(q)
             try:
                 await ws.close()
             except Exception:

@@ -156,7 +156,7 @@ def test_mysql_store_encrypts_camera_password(tmp_path: Path) -> None:
 
     executed: list[tuple[str, tuple | None]] = []
     mock_cursor = MagicMock()
-    mock_cursor.fetchall.return_value = [{"username": "admin", "role": "admin", "is_active": 1, "created_at": "now"}]
+    mock_cursor.fetchall.return_value = [{"version": "001"}]
 
     def _exec(sql, params=None):
         executed.append((sql, params))
